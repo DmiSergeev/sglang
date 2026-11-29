@@ -65,19 +65,20 @@ class _Adder(PrefillAdder):
 
     def __init__(self, *args, **kwargs):
         self.can_run_list = []
+        self.num_held_rows = 0
         self.preempt_list = []
         self.new_chunked_req = None
         self.rem_chunk_tokens = 0
 
     def add_chunked_req(self, req):
-        self.can_run_list.append(req)
+        self._append_can_run_req(req)
         return None
 
     def budget_state(self):
         return AddReqResult.CONTINUE
 
     def add_one_req(self, req, has_chunked_req, truncation_align_size):
-        self.can_run_list.append(req)
+        self._append_can_run_req(req)
         return AddReqResult.CONTINUE
 
 
@@ -100,7 +101,7 @@ class _LimitsAdder(_Adder):
         self.chunked_req_limit = None
 
     def add_chunked_req(self, req):
-        self.can_run_list.append(req)
+        self._append_can_run_req(req)
         return req if self.chunk_continues else None
 
 

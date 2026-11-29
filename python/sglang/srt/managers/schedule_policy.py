@@ -1174,6 +1174,7 @@ class PrefillAdder:
 
         self.req_states = None
         self.can_run_list = []
+        self.num_held_rows = 0
         self.preempt_list = []
         self.new_chunked_req = None
         # The unfinished chunked request could not run this pass; only one is
@@ -1228,6 +1229,11 @@ class PrefillAdder:
         # Snapshot of scheduler waiting_queue length at the start of this
         # prefill pass. Used by PrefillDelayer's queue-based trigger.
         self.waiting_queue_len = waiting_queue_len
+
+    def _append_can_run_req(self, req: Req) -> None:
+        self.can_run_list.append(req)
+        if req.kv.holds_kv:
+            self.num_held_rows += 1
 
     def _admitted_extend_lens(self) -> List[int]:
         return [req.extend_len for req in self.can_run_list]
@@ -1636,7 +1642,7 @@ class PrefillAdder:
         trunc_len = self._get_dllm_extend_len(req, prefix_len)
         req.extend_end = prefix_len + trunc_len
 
-        self.can_run_list.append(req)
+        self._append_can_run_req(req)
 
         self._update_prefill_budget(
             prefix_len,
@@ -1726,7 +1732,7 @@ class PrefillAdder:
         truncated = cand_extend_input_len > _rem_tokens
         new_len = min(cand_extend_input_len, _rem_tokens)
         req.extend_end = req.prefix_len + new_len
-        self.can_run_list.append(req)
+        self._append_can_run_req(req)
 
         # Update budget: reserve max_new_tokens only if not truncated. A budget
         # pricing demands reserves only the rows past this block the request may
@@ -1868,7 +1874,7 @@ class PrefillAdder:
         if not reserved:
             raise RuntimeError("chunked request exceeds the sharded assembly scratch")
         req.extend_end = req.prefix_len + new_len
-        self.can_run_list.append(req)
+        self._append_can_run_req(req)
         self._update_prefill_budget(
             prefix_tokens,
             req.extend_len,
@@ -2057,7 +2063,7 @@ class PrefillAdder:
             ):
                 return AddReqResult.OTHER
             req.extend_end = len(req.full_untruncated_fill_ids)
-            self.can_run_list.append(req)
+            self._append_can_run_req(req)
             self._update_prefill_budget(
                 0,
                 req.extend_len,
@@ -2089,7 +2095,7 @@ class PrefillAdder:
                 return AddReqResult.OTHER
 
             req.extend_end = req.prefix_len + trunc_len
-            self.can_run_list.append(req)
+            self._append_can_run_req(req)
             self.new_chunked_req = req
             self._update_prefill_budget(
                 0,
@@ -2471,7 +2477,7 @@ class PrefillAdder:
         assert req.prefix_len == admission.prefix_len
         req.extend_end = admission.prefix_len + admission.extend_len
         req.lock = self.tree_cache.lock(req.last_node)
-        self.can_run_list.append(req)
+        self._append_can_run_req(req)
         if admission.is_chunked:
             self.new_chunked_req = req
         self._update_prefill_budget(

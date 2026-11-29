@@ -95,6 +95,22 @@ class TestPrefillAdder(CustomTestCase):
         self.mock_tree_cache = self.create_tree_cache()
         self.mock_token_allocator = self.create_token_allocator()
 
+    def test_num_held_rows_tracks_appended_admitted_rows(self):
+        adder = self.create_adder(self.create_running_batch())
+        held_reqs = [
+            SimpleNamespace(kv=SimpleNamespace(holds_kv=True)),
+            SimpleNamespace(kv=SimpleNamespace(holds_kv=False)),
+            SimpleNamespace(kv=SimpleNamespace(holds_kv=True)),
+        ]
+
+        self.assertEqual(adder.num_held_rows, 0)
+        for req in held_reqs:
+            adder._append_can_run_req(req)
+            self.assertEqual(
+                adder.num_held_rows,
+                sum(req.kv.holds_kv for req in adder.can_run_list),
+            )
+
     def create_tree_cache(
         self,
         *,
